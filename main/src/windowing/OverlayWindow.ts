@@ -48,10 +48,15 @@ export class OverlayWindow {
       this.wayland
         ? {
             // Wayland/Hyprland: electron-overlay-window doesn't render here, so
-            // use a normal always-on-top popup window instead of the overlay.
+            // use a normal transparent always-on-top window instead. Sized to
+            // the game monitor on show() so the panel + dim backdrop behave like
+            // the real overlay, but with the game showing through transparent areas.
             ...baseWindowOpts,
             alwaysOnTop: true,
             skipTaskbar: false,
+            frame: false,
+            transparent: true,
+            backgroundColor: "#00000000",
             autoHideMenuBar: true,
             show: false,
           }
@@ -139,10 +144,14 @@ export class OverlayWindow {
     if (!this.wayland) this.poeWindow.attach(this.window, windowTitle);
   }
 
-  // Wayland: show + focus the popup window (used by the external SIGUSR1 trigger).
+  // Wayland: size the window to the monitor under the cursor (the game monitor
+  // while playing), then show + focus. setBounds also forces a configure which
+  // works around the Hyprland/Chromium fractional-scale input-offset glitch.
   show = () => {
-    this.window?.show();
-    this.window?.focus();
+    if (!this.window) return;
+    this.window.setBounds(this.poeWindow.bounds);
+    this.window.show();
+    this.window.focus();
   };
 
   private handleExtraCommands = (

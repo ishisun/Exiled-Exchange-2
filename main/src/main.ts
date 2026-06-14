@@ -3,6 +3,8 @@
 import { app, systemPreferences, clipboard, screen } from "electron";
 import { uIOhook } from "uiohook-napi";
 import os from "node:os";
+import fs from "node:fs";
+import nodePath from "node:path";
 import { startServer, eventPipe, server } from "./server";
 import { Logger } from "./RemoteLogger";
 import { GameWindow } from "./windowing/GameWindow";
@@ -96,8 +98,27 @@ let tray: AppTray;
         new OverlayVisibility(eventPipe, overlay, gameConfig);
 
         if (process.env.POE_WAYLAND_MODE === "1") {
-          // Wayland: an external trigger (Hyprland keybind -> SIGUSR1) runs a
-          // price check on the current clipboard and shows the popup window.
+          // Wayland: write the main-process PID so a Hyprland keybind can signal
+          // exactly this process (SIGUSR1 to children would kill them).
+          const pidFile = nodePath.join(
+            process.env.XDG_RUNTIME_DIR || os.tmpdir(),
+            "exiled-exchange-2-wayland.pid",
+          );
+          try {
+            fs.writeFileSync(pidFile, String(process.pid));
+            app.on("will-quit", () => {
+              try {
+                fs.unlinkSync(pidFile);
+              } catch {
+                /* ignore */
+              }
+            });
+          } catch (err) {
+            logger.write(`error [wayland] could not write pid file: ${err}`);
+          }
+
+          // An external trigger (Hyprland keybind -> SIGUSR1) runs a price check
+          // on the current clipboard and shows the popup window.
           process.on("SIGUSR1", () => {
             eventPipe.sendEventTo("broadcast", {
               name: "MAIN->CLIENT::item-text",
