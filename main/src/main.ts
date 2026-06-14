@@ -1,6 +1,6 @@
 "use strict";
 
-import { app, systemPreferences } from "electron";
+import { app, systemPreferences, clipboard, screen } from "electron";
 import { uIOhook } from "uiohook-napi";
 import os from "node:os";
 import { startServer, eventPipe, server } from "./server";
@@ -94,6 +94,23 @@ let tray: AppTray;
         const overlay = new OverlayWindow(eventPipe, logger, poeWindow);
         // eslint-disable-next-line no-new
         new OverlayVisibility(eventPipe, overlay, gameConfig);
+
+        if (process.env.POE_WAYLAND_MODE === "1") {
+          // Wayland: an external trigger (Hyprland keybind -> SIGUSR1) runs a
+          // price check on the current clipboard and shows the popup window.
+          process.on("SIGUSR1", () => {
+            eventPipe.sendEventTo("broadcast", {
+              name: "MAIN->CLIENT::item-text",
+              payload: {
+                target: "price-check",
+                clipboard: clipboard.readText(),
+                position: screen.getCursorScreenPoint(),
+                focusOverlay: true,
+              },
+            });
+            overlay.show();
+          });
+        }
         const shortcuts = await Shortcuts.create(
           logger,
           overlay,

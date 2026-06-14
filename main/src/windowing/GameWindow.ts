@@ -1,4 +1,5 @@
 import type { BrowserWindow } from "electron";
+import { screen } from "electron";
 import { EventEmitter } from "events";
 import { OverlayController, AttachEvent } from "electron-overlay-window";
 
@@ -8,8 +9,12 @@ export interface GameWindow {
 export class GameWindow extends EventEmitter {
   private _isActive = false;
   private _isTracking = false;
+  private wayland = process.env.POE_WAYLAND_MODE === "1";
 
   get bounds() {
+    if (this.wayland) {
+      return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+    }
     return OverlayController.targetBounds;
   }
 
@@ -31,6 +36,7 @@ export class GameWindow extends EventEmitter {
   }
 
   attach(window: BrowserWindow | undefined, title: string) {
+    if (this.wayland) return;
     if (!this._isTracking) {
       OverlayController.events.on("focus", () => {
         this.isActive = true;
@@ -46,6 +52,7 @@ export class GameWindow extends EventEmitter {
   }
 
   onAttach(cb: (hasAccess: boolean | undefined) => void) {
+    if (this.wayland) return;
     OverlayController.events.on("attach", (e: AttachEvent) => {
       cb(e.hasAccess);
     });

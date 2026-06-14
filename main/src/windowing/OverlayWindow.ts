@@ -14,6 +14,7 @@ export class OverlayWindow {
   private window?: BrowserWindow;
   private overlayKey: string = "Shift + Space";
   private isOverlayKeyUsed = false;
+  private wayland = process.env.POE_WAYLAND_MODE === "1";
 
   constructor(
     private server: ServerEvents,
@@ -33,9 +34,8 @@ export class OverlayWindow {
 
     if (process.argv.includes("--no-overlay")) return;
 
-    this.window = new BrowserWindow({
+    const baseWindowOpts = {
       icon: path.join(__dirname, process.env.STATIC!, "icon.png"),
-      ...OVERLAY_WINDOW_OPTS,
       width: 800,
       height: 600,
       webPreferences: {
@@ -43,7 +43,23 @@ export class OverlayWindow {
         webviewTag: true,
         spellcheck: false,
       },
-    });
+    };
+    this.window = new BrowserWindow(
+      this.wayland
+        ? {
+            // Wayland/Hyprland: electron-overlay-window doesn't render here, so
+            // use a normal always-on-top popup window instead of the overlay.
+            ...baseWindowOpts,
+            alwaysOnTop: true,
+            skipTaskbar: false,
+            autoHideMenuBar: true,
+            show: false,
+          }
+        : { ...baseWindowOpts, ...OVERLAY_WINDOW_OPTS },
+    );
+    if (this.wayland) {
+      this.window.setAlwaysOnTop(true, "screen-saver");
+    }
 
     this.window.setMenu(
       Menu.buildFromTemplate([
@@ -87,7 +103,12 @@ export class OverlayWindow {
   assertOverlayActive = () => {
     if (!this.isInteractable) {
       this.isInteractable = true;
-      OverlayController.activateOverlay();
+      if (this.wayland) {
+        this.window?.show();
+        this.window?.focus();
+      } else {
+        OverlayController.activateOverlay();
+      }
       this.poeWindow.isActive = false;
     }
   };
@@ -95,7 +116,11 @@ export class OverlayWindow {
   assertGameActive = () => {
     if (this.isInteractable) {
       this.isInteractable = false;
-      OverlayController.focusTarget();
+      if (this.wayland) {
+        this.window?.hide();
+      } else {
+        OverlayController.focusTarget();
+      }
       this.poeWindow.isActive = true;
     }
   };
@@ -111,8 +136,14 @@ export class OverlayWindow {
 
   updateOpts(overlayKey: string, windowTitle: string) {
     this.overlayKey = overlayKey;
-    this.poeWindow.attach(this.window, windowTitle);
+    if (!this.wayland) this.poeWindow.attach(this.window, windowTitle);
   }
+
+  // Wayland: show + focus the popup window (used by the external SIGUSR1 trigger).
+  show = () => {
+    this.window?.show();
+    this.window?.focus();
+  };
 
   private handleExtraCommands = (
     event: Electron.Event,
