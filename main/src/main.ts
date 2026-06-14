@@ -118,13 +118,26 @@ let tray: AppTray;
           }
 
           // An external trigger (Hyprland keybind -> SIGUSR1) runs a price check
-          // on the current clipboard and shows the popup window.
+          // and shows the popup window. The item text is read from a file the
+          // keybind script writes via wl-paste: Electron's clipboard.readText()
+          // returns empty on Wayland when the window isn't focused, whereas
+          // wl-paste (wlr-data-control) reads it reliably.
+          const clipFile = nodePath.join(
+            process.env.XDG_RUNTIME_DIR || os.tmpdir(),
+            "exiled-exchange-2-clipboard.txt",
+          );
           process.on("SIGUSR1", () => {
+            let text: string;
+            try {
+              text = fs.readFileSync(clipFile, "utf8");
+            } catch {
+              text = clipboard.readText();
+            }
             eventPipe.sendEventTo("broadcast", {
               name: "MAIN->CLIENT::item-text",
               payload: {
                 target: "price-check",
-                clipboard: clipboard.readText(),
+                clipboard: text,
                 position: screen.getCursorScreenPoint(),
                 focusOverlay: true,
               },

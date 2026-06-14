@@ -152,6 +152,9 @@ export class OverlayWindow {
     this.window.setBounds(this.poeWindow.bounds);
     this.window.show();
     this.window.focus();
+    // Mark interactable so Escape / the close button (both routed through
+    // assertGameActive) actually hide the window again.
+    this.isInteractable = true;
   };
 
   private handleExtraCommands = (
